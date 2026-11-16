@@ -34,14 +34,55 @@
       padding: 18px 16px 36px;
     }
     .screen.editing-pad { padding-bottom: 46vh; }
+    .topbar { position: relative; margin: 8px 0 16px; }
     .app-title {
       display: block;
       width: 100%;
-      margin: 8px 0 16px;
+      margin: 0;
       text-align: center;
       font-size: 18px;
       font-weight: 700;
+      line-height: 36px;
     }
+    .settings-btn {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+    }
+    .settings-btn svg { display: block; }
+    .settings-menu {
+      width: min(100%, 420px);
+      padding: 0 16px;
+      display: flex;
+      justify-content: flex-end;
+      background: transparent;
+      box-shadow: none;
+    }
+    .settings-item {
+      min-width: 148px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: #fff;
+      border: 1px solid var(--edge);
+      box-shadow: 0 8px 24px rgba(44, 38, 34, 0.16);
+      text-align: left;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .dialog.ask-box { width: max-content; max-width: min(100%, 360px); padding: 22px 20px 12px; }
+    .dialog .ask {
+      margin: 0 0 18px;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.45;
+      white-space: nowrap;
+    }
+    .dialog .ask.wrap { white-space: normal; }
     .stack { display: flex; flex-direction: column; gap: 14px; }
     .pink, .card {
       border-radius: 24px;
@@ -156,15 +197,7 @@
       border-top: 6px solid currentColor;
     }
     .caret.up { transform: rotate(180deg); }
-    .grow { flex: 1; }
     .text-btn { gap: 2px; color: var(--muted); font-size: 13px; padding: 4px; border-radius: 8px; }
-    .reset-btn {
-      margin-left: auto;
-      padding: 4px 0 4px 8px;
-      color: var(--muted);
-      font-size: 16px;
-      line-height: 1;
-    }
     .badge {
       margin-left: 8px;
       background: var(--pink);
@@ -299,6 +332,12 @@
     }
     .sheet-back { align-items: flex-end; }
     .dialog-back { align-items: center; padding: 24px; }
+    .dialog-back.settings-back {
+      align-items: flex-start;
+      justify-content: center;
+      padding: 62px 0 0;
+      background: transparent;
+    }
     .sheet, .dialog {
       width: min(100%, 420px);
       background: var(--card);
@@ -413,14 +452,35 @@
     .opt {
       display: flex;
       align-items: center;
-      gap: 10px;
+      justify-content: space-between;
+      width: 100%;
       margin: 0;
       padding: 8px 4px;
       font-size: 20px;
       font-weight: 600;
       cursor: pointer;
     }
-    .opt input { width: 18px; height: 18px; margin: 0; accent-color: #c93a40; }
+    .switch {
+      position: relative;
+      width: 46px;
+      height: 28px;
+      border-radius: 14px;
+      background: #e4ddd4;
+      flex: 0 0 auto;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .switch.on.plate { background: #e8842a; }
+    .switch.on.line { background: #c93a40; }
+    .switch.on::after { left: 21px; }
     .dialog p { color: var(--soft); line-height: 1.5; }
     .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
     .viewer {
@@ -480,6 +540,7 @@
 </head>
 <body>
   <div id="app"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     const FLOORS = [
       { number: 5, times: ["10:30", "11:30", "12:50", "14:10", "15:30", "16:50", "18:10", "19:30"] },
@@ -534,6 +595,15 @@
         lines: state.lines || [],
       };
       try { localStorage.setItem(KEY, JSON.stringify(copy)); } catch (e) {}
+      if (window.pranoyRemote) window.pranoyRemote.push(copy);
+    }
+
+    function photoSrc(src) {
+      if (window.pranoyPhotoUrl) {
+        const mapped = window.pranoyPhotoUrl(src);
+        if (mapped) return mapped;
+      }
+      return src;
     }
 
     function keyOf(item) { return item.floor + "@" + item.time; }
@@ -563,15 +633,22 @@
       const current = focused();
       app.innerHTML = `
         <main class="screen${state.editingKey ? " editing-pad" : ""}">
-          <button class="app-title" data-action="gear">프라노이 본식체크</button>
+          <div class="topbar">
+            <button class="app-title" data-action="gear">프라노이 본식체크</button>
+            <button type="button" class="settings-btn" data-action="open-settings" aria-label="설정">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+            </button>
+          </div>
           <div class="stack">
             ${todayCard()}
             ${picker()}
             ${current ? infoCard(current) + timeline(current) : `<section class="card"><p class="hint">오늘 찍을 예식을 선택하면<br>메모와 시간체크가 열립니다.</p></section>`}
           </div>
         </main>
-        ${state.resetKey ? resetDialog() : ""}
         ${optionsDialog()}
+        ${settingsMenu()}
+        ${resetAllDialog()}
+        ${deleteDialog()}
         ${gearDialog()}
         ${photoViewer()}
       `;
@@ -654,6 +731,45 @@
       }
     }
 
+    function settingsMenu() {
+      if (!state.settings) return "";
+      return `
+        <div class="dialog-back settings-back" data-overlay data-action="close-settings">
+          <div class="settings-menu" data-dialog>
+            <button type="button" class="settings-item" data-action="ask-reset-all">전체초기화</button>
+          </div>
+        </div>`;
+    }
+
+    function resetAllDialog() {
+      if (!state.resetAll) return "";
+      return `
+        <div class="dialog-back" data-overlay data-action="close-reset-all">
+          <div class="dialog ask-box" data-dialog>
+            <p class="ask">정말 전체 초기화 할까요?</p>
+            <div class="dialog-actions">
+              <button class="ghost" data-action="close-reset-all">취소</button>
+              <button class="danger" data-action="confirm-reset-all">초기화</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function deleteDialog() {
+      const pick = state.deleteAsk;
+      if (!pick) return "";
+      return `
+        <div class="dialog-back" data-overlay data-action="close-delete">
+          <div class="dialog ask-box" data-dialog>
+            <p class="ask wrap">${pick.floor}층 ${esc(pick.time)}의 일정을 삭제하시겠습니까?</p>
+            <div class="dialog-actions">
+              <button class="ghost" data-action="close-delete">취소</button>
+              <button class="danger" data-action="confirm-delete">삭제</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
     function gearDialog() {
       if (!state.gear) return "";
       const rows = GEAR.map(([title, note]) => `
@@ -718,8 +834,8 @@
       const editing = state.editingKey === keyOf(item);
       const photos = editing ? (state.draftPhotos || []) : (item.photos || []);
       const frames = photos.map((src, index) => editing
-        ? `<div class="thumb"><button type="button" class="photo" data-action="view-photo" data-index="${index}"><img src="${src}" alt="예식 사진"></button><button class="x" data-action="remove-photo" data-index="${index}">×</button></div>`
-        : `<button type="button" class="photo" data-action="view-photo" data-index="${index}"><img src="${src}" alt="예식 사진"></button>`).join("");
+        ? `<div class="thumb"><button type="button" class="photo" data-action="view-photo" data-index="${index}"><img src="${esc(photoSrc(src))}" alt="예식 사진"></button><button class="x" data-action="remove-photo" data-index="${index}">×</button></div>`
+        : `<button type="button" class="photo" data-action="view-photo" data-index="${index}"><img src="${esc(photoSrc(src))}" alt="예식 사진"></button>`).join("");
       const photoRow = frames ? `<div class="photos">${frames}</div>` : "";
       const memoBlock = editing
         ? `<textarea id="memo" class="memo-input" rows="1">${esc(state.draftMemo || "")}</textarea>`
@@ -735,8 +851,6 @@
           <div class="card-head">
             <h2>예식정보</h2>
             <span class="badge">${item.floor}층 ${item.time}</span>
-            <span class="grow"></span>
-            <button type="button" class="reset-btn" data-action="reset" data-key="${keyOf(item)}" aria-label="초기화">↻</button>
           </div>
           ${memoBlock}
           ${photoRow}
@@ -802,7 +916,7 @@
         <div class="viewer" data-action="close-viewer">
           <button type="button" class="viewer-x" data-action="close-viewer" aria-label="닫기">×</button>
           <button type="button" class="viewer-nav prev" data-action="viewer-prev" ${index === 0 ? "disabled" : ""} aria-label="이전 사진">‹</button>
-          <img class="viewer-img" src="${esc(photos[index])}" alt="예식 사진">
+          <img class="viewer-img" src="${esc(photoSrc(photos[index]))}" alt="예식 사진">
           <button type="button" class="viewer-nav next" data-action="viewer-next" ${index === photos.length - 1 ? "disabled" : ""} aria-label="다음 사진">›</button>
           <p class="viewer-count">${index + 1} / ${photos.length}</p>
         </div>`;
@@ -828,31 +942,19 @@
       const pick = state.options;
       if (!pick) return "";
       const key = pick.floor + "@" + pick.time;
-      const plate = (state.marked || []).includes(key) ? "checked" : "";
-      const line = (state.lines || []).includes(key) ? "checked" : "";
+      const plate = (state.marked || []).includes(key);
+      const line = (state.lines || []).includes(key);
       return `
         <div class="dialog-back" data-overlay data-action="close-options">
           <div class="dialog options" data-dialog>
             <button type="button" class="opt-x" data-action="close-options" aria-label="닫기">×</button>
             <h2>${pick.floor}층 ${pick.time}</h2>
-            <label class="opt"><input type="checkbox" data-opt="plate" ${plate}> 원판만</label>
-            <label class="opt"><input type="checkbox" data-opt="line" ${line}> 선원판</label>
-          </div>
-        </div>`;
-    }
-
-    function resetDialog() {
-      const item = state.selected.find((entry) => keyOf(entry) === state.resetKey);
-      if (!item) return "";
-      return `
-        <div class="dialog-back" data-overlay data-action="close-reset">
-          <div class="dialog" data-dialog>
-            <h2>예식정보 초기화</h2>
-            <p>${item.floor}층 ${item.time} 메모와 사진을 지울까요?</p>
-            <div class="dialog-actions">
-              <button class="ghost" data-action="close-reset">취소</button>
-              <button class="danger" data-action="confirm-reset">초기화</button>
-            </div>
+            <button type="button" class="opt" data-action="opt-plate" aria-pressed="${plate}">
+              <span>원판만</span><i class="switch ${plate ? "on plate" : ""}"></i>
+            </button>
+            <button type="button" class="opt" data-action="opt-line" aria-pressed="${line}">
+              <span>선원판</span><i class="switch ${line ? "on line" : ""}"></i>
+            </button>
           </div>
         </div>`;
     }
@@ -889,12 +991,24 @@
         viewerSwiped = false;
         return;
       }
+      const target = event.target.closest("[data-action]");
+      const action = target && target.dataset.action;
       if (holdFired) {
         holdFired = false;
+        if (action !== "opt-plate" && action !== "opt-line") return;
+      }
+      if (!target) return;
+      if (action === "opt-plate" || action === "opt-line") {
+        const pick = state.options;
+        if (!pick) return;
+        const key = pick.floor + "@" + pick.time;
+        const on = target.dataset.action === "opt-plate"
+          ? (state.marked || []).includes(key)
+          : (state.lines || []).includes(key);
+        if (target.dataset.action === "opt-plate") setPlate(pick.floor, pick.time, !on);
+        else setLine(pick.floor, pick.time, !on);
         return;
       }
-      const target = event.target.closest("[data-action]");
-      if (!target) return;
       if (target.hasAttribute("data-overlay") && event.target.closest("[data-sheet], [data-dialog]")) return;
       if (target.dataset.action === "toggle" || target.dataset.action === "focus") return;
       run(target.dataset.action, target);
@@ -927,7 +1041,7 @@
         holdTimer = null;
         holdPoint = null;
         holdFired = true;
-        registerSlot(floor, time);
+        askOrToggle(floor, time);
         return;
       }
       scheduleDoubleHandled = false;
@@ -1045,7 +1159,7 @@
         }
         clearTimeout(holdTimer);
         holdTimer = null;
-        registerSlot(target.dataset.floor, target.dataset.time);
+        askOrToggle(target.dataset.floor, target.dataset.time);
         return;
       }
       const card = event.target.closest(".info-rest");
@@ -1068,14 +1182,6 @@
     });
 
     app.addEventListener("change", (event) => {
-      const opt = event.target.dataset && event.target.dataset.opt;
-      if (opt && state.options) {
-        const floor = state.options.floor;
-        const time = state.options.time;
-        if (opt === "plate") setPlate(floor, time, event.target.checked);
-        if (opt === "line") setLine(floor, time, event.target.checked);
-        return;
-      }
       if (event.target.id !== "file") return;
       const files = Array.from(event.target.files || []);
       const room = 6 - (state.draftPhotos || []).length;
@@ -1141,6 +1247,17 @@
       render();
     }
 
+    function askOrToggle(floor, time) {
+      floor = Number(floor);
+      const key = floor + "@" + time;
+      if (state.selected.some((item) => keyOf(item) === key)) {
+        state.deleteAsk = { floor: floor, time: time };
+        render();
+        return;
+      }
+      registerSlot(floor, time);
+    }
+
     function registerSlot(floor, time) {
       floor = Number(floor);
       const key = floor + "@" + time;
@@ -1198,35 +1315,73 @@
         state.editingKey = null;
         save();
         render();
-      } else if (action === "reset") {
-        state.resetKey = target.dataset.key;
-        render();
       } else if (action === "close-options") {
         state.options = null;
         render();
+      } else if (action === "open-settings") {
+        state.settings = true;
+        render();
+      } else if (action === "close-settings") {
+        state.settings = false;
+        render();
+      } else if (action === "ask-reset-all") {
+        state.settings = false;
+        state.resetAll = true;
+        render();
+      } else if (action === "close-reset-all") {
+        state.resetAll = false;
+        render();
+      } else if (action === "confirm-reset-all") {
+        state.selected = [];
+        state.focusedKey = null;
+        state.marked = [];
+        state.lines = [];
+        state.editingKey = null;
+        state.draftPhotos = [];
+        state.draftMemo = "";
+        state.photoError = "";
+        state.options = null;
+        state.viewerIndex = null;
+        state.resetAll = false;
+        state.settings = false;
+        save();
+        render();
+      } else if (action === "close-delete") {
+        state.deleteAsk = null;
+        render();
+      } else if (action === "confirm-delete") {
+        const pick = state.deleteAsk;
+        state.deleteAsk = null;
+        if (pick) registerSlot(pick.floor, pick.time);
+        else render();
       } else if (action === "gear") {
         state.gear = true;
         render();
       } else if (action === "close-gear") {
         state.gear = false;
         render();
-      } else if (action === "close-reset") {
-        state.resetKey = null;
-        render();
-      } else if (action === "confirm-reset") {
-        const item = state.selected.find((entry) => keyOf(entry) === state.resetKey);
-        if (item) {
-          item.memo = "";
-          item.photos = [];
-          if (state.editingKey === keyOf(item)) state.editingKey = null;
-        }
-        state.resetKey = null;
-        save();
-        render();
       }
     }
 
+    window.pranoyApplyRemote = function (payload) {
+      state.selected = Array.isArray(payload.selected) ? payload.selected : [];
+      state.focusedKey = payload.focusedKey || (state.selected[0] ? keyOf(state.selected[0]) : null);
+      state.pickerExpanded = payload.pickerExpanded !== false;
+      state.marked = payload.marked || [];
+      state.lines = payload.lines || [];
+      const copy = {
+        selected: state.selected.map((item) => ({ ...item, photos: item.photos || [] })),
+        focusedKey: state.focusedKey,
+        pickerExpanded: state.pickerExpanded,
+        marked: state.marked || [],
+        lines: state.lines || [],
+      };
+      try { localStorage.setItem(KEY, JSON.stringify(copy)); } catch (e) {}
+      if (!state.editingKey) render();
+    };
+
     render();
   </script>
+  <script src="./supabase-sync.js"></script>
 </body>
 </html>

@@ -16,6 +16,10 @@ object PhotoFiles {
         return dest.absolutePath
     }
 
+    fun imageModel(path: String): Any {
+        return if (path.startsWith("https://") || path.startsWith("http://")) path else File(path)
+    }
+
     fun delete(paths: Collection<String>) {
         paths.forEach { path ->
             runCatching { File(path).delete() }

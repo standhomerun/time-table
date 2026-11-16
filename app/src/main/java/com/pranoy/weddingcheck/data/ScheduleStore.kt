@@ -16,6 +16,10 @@ class ScheduleStore(context: Context) {
         prefs.edit().putString(KEY, encode(schedule)).apply()
     }
 
+    fun exportJson(schedule: DaySchedule): String = encode(schedule)
+
+    fun importJson(raw: String): DaySchedule = decode(raw)
+
     private fun encode(schedule: DaySchedule): String {
         val selected = JSONArray()
         schedule.selected.forEach { ceremony ->

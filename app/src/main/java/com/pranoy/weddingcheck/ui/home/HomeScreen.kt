@@ -37,12 +37,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.pager.HorizontalPager
@@ -51,7 +54,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -125,7 +132,6 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -138,38 +144,19 @@ private val CardShape = RoundedCornerShape(24.dp)
 @Composable
 fun HomeRoute(viewModel: HomeViewModel) {
     val state = viewModel.state
-    var resetTarget by remember { mutableStateOf<Ceremony?>(null) }
     var optionsTarget by remember { mutableStateOf<Pair<Int, String>?>(null) }
 
     HomeScreen(
         state = state,
+        refreshing = viewModel.refreshing,
+        onRefresh = viewModel::refresh,
         onToggleSlot = viewModel::toggleSlot,
         onOpenOptions = { floor, time -> optionsTarget = floor to time },
         onFocus = viewModel::focus,
         onTogglePicker = viewModel::togglePicker,
         onSaveInfo = viewModel::saveInfo,
-        onReset = { resetTarget = it },
+        onResetAll = viewModel::resetAll,
     )
-
-    resetTarget?.let { ceremony ->
-        AlertDialog(
-            onDismissRequest = { resetTarget = null },
-            containerColor = CardWhite,
-            title = { Text("예식정보 초기화", color = Ink) },
-            text = { Text("${ceremony.floor}층 ${ceremony.time} 메모와 사진을 지울까요?", color = InkSoft) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetInfo(ceremony.key)
-                        resetTarget = null
-                    },
-                ) { Text("초기화", color = Red) }
-            },
-            dismissButton = {
-                TextButton(onClick = { resetTarget = null }) { Text("취소", color = InkSoft) }
-            },
-        )
-    }
 
     optionsTarget?.let { (floor, time) ->
         val key = "$floor@$time"
@@ -233,62 +220,129 @@ private fun OptionCheck(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable { onChecked(!checked) }
-            .padding(vertical = 2.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = Muted),
+        Text(
+            label,
+            modifier = Modifier
+                .weight(1f)
+                .clickable { onChecked(!checked) }
+                .padding(vertical = 6.dp),
+            color = Ink,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
         )
-        Text(label, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChecked,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = color,
+                uncheckedTrackColor = Line,
+                checkedThumbColor = CardWhite,
+                uncheckedThumbColor = CardWhite,
+                checkedBorderColor = color,
+                uncheckedBorderColor = Line,
+            ),
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: DaySchedule,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
     onToggleSlot: (Int, String) -> Unit,
     onOpenOptions: (Int, String) -> Unit,
     onFocus: (String) -> Unit,
     onTogglePicker: () -> Unit,
     onSaveInfo: (key: String, memo: String, photos: List<String>) -> Unit,
-    onReset: (Ceremony) -> Unit,
+    onResetAll: () -> Unit,
 ) {
     val focused = state.focused
     var gearOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var resetAllAsk by remember { mutableStateOf(false) }
+    var deleteAsk by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    val pullState = rememberPullToRefreshState()
     Scaffold(containerColor = Cream) { padding ->
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding(),
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = Orange,
+                    containerColor = CardWhite,
+                )
+            },
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = "프라노이 본식체크",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { gearOpen = true }
-                    .padding(vertical = 10.dp),
-                textAlign = TextAlign.Center,
-                color = Ink,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Box(Modifier.fillMaxWidth()) {
+                Text(
+                    text = "프라노이 본식체크",
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { gearOpen = true }
+                        .padding(vertical = 10.dp, horizontal = 12.dp),
+                    textAlign = TextAlign.Center,
+                    color = Ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Box(Modifier.align(Alignment.CenterEnd)) {
+                    IconButton(onClick = { settingsOpen = true }) {
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = "설정",
+                            tint = Ink,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = settingsOpen,
+                        onDismissRequest = { settingsOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "전체초기화",
+                                    color = Ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            },
+                            onClick = {
+                                settingsOpen = false
+                                resetAllAsk = true
+                            },
+                        )
+                    }
+                }
+            }
             TodayScheduleCard(
                 selected = state.selected,
                 focusedKey = focused?.key,
                 markedKeys = state.markedKeys,
                 lineKeys = state.lineKeys,
                 onFocus = onFocus,
-                onToggleSlot = onToggleSlot,
                 onOpenOptions = onOpenOptions,
+                onAskDelete = { floor, time -> deleteAsk = floor to time },
             )
             TimePickerSection(
                 expanded = state.pickerExpanded,
@@ -299,6 +353,7 @@ fun HomeScreen(
                 onToggleSlot = onToggleSlot,
                 onOpenOptions = onOpenOptions,
                 onFocus = onFocus,
+                onAskDelete = { floor, time -> deleteAsk = floor to time },
             )
             if (focused == null) {
                 SoftCard {
@@ -315,7 +370,6 @@ fun HomeScreen(
                 CeremonyInfoCard(
                     ceremony = focused,
                     onSave = { memo, photos -> onSaveInfo(focused.key, memo, photos) },
-                    onReset = { onReset(focused) },
                 )
                 TimelineCard(
                     ceremony = focused,
@@ -325,8 +379,59 @@ fun HomeScreen(
                 )
             }
         }
+        }
     }
     if (gearOpen) GearDialog(onDismiss = { gearOpen = false })
+    if (resetAllAsk) {
+        AlertDialog(
+            onDismissRequest = { resetAllAsk = false },
+            containerColor = CardWhite,
+            text = {
+                Text(
+                    "정말 전체 초기화 할까요?",
+                    color = Ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onResetAll()
+                        resetAllAsk = false
+                    },
+                ) { Text("초기화", color = Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { resetAllAsk = false }) { Text("취소", color = InkSoft) }
+            },
+        )
+    }
+    deleteAsk?.let { (floor, time) ->
+        AlertDialog(
+            onDismissRequest = { deleteAsk = null },
+            containerColor = CardWhite,
+            text = {
+                Text(
+                    "${floor}층 ${time}의 일정을 삭제하시겠습니까?",
+                    color = Ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onToggleSlot(floor, time)
+                        deleteAsk = null
+                    },
+                ) { Text("삭제", color = Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAsk = null }) { Text("취소", color = InkSoft) }
+            },
+        )
+    }
 }
 
 private data class NaverSample(val sentAt: Long, val receivedAt: Long, val naverMillis: Long)
@@ -479,8 +584,8 @@ private fun TodayScheduleCard(
     markedKeys: Set<String>,
     lineKeys: Set<String>,
     onFocus: (String) -> Unit,
-    onToggleSlot: (Int, String) -> Unit,
     onOpenOptions: (Int, String) -> Unit,
+    onAskDelete: (Int, String) -> Unit,
 ) {
     Column(
         Modifier
@@ -515,8 +620,8 @@ private fun TodayScheduleCard(
                 markedKeys = markedKeys,
                 lineKeys = lineKeys,
                 onFocus = onFocus,
-                onToggleSlot = onToggleSlot,
                 onOpenOptions = onOpenOptions,
+                onAskDelete = onAskDelete,
             )
         }
     }
@@ -529,8 +634,8 @@ private fun TodayCards(
     markedKeys: Set<String>,
     lineKeys: Set<String>,
     onFocus: (String) -> Unit,
-    onToggleSlot: (Int, String) -> Unit,
     onOpenOptions: (Int, String) -> Unit,
+    onAskDelete: (Int, String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         selected.chunked(4).forEach { row ->
@@ -543,7 +648,7 @@ private fun TodayCards(
                         line = ceremony.key in lineKeys,
                         onClick = { onFocus(ceremony.key) },
                         onLongClick = { onOpenOptions(ceremony.floor, ceremony.time) },
-                        onDoubleClick = { onToggleSlot(ceremony.floor, ceremony.time) },
+                        onDoubleClick = { onAskDelete(ceremony.floor, ceremony.time) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -646,6 +751,7 @@ private fun TimePickerSection(
     markedKeys: Set<String>,
     lineKeys: Set<String>,
     onFocus: (String) -> Unit,
+    onAskDelete: (Int, String) -> Unit,
 ) {
     Column {
         Row(
@@ -710,7 +816,10 @@ private fun TimePickerSection(
                                         if (picked) onFocus("${floor.number}@$time")
                                     },
                                     onLongClick = { onOpenOptions(floor.number, time) },
-                                    onDoubleClick = { onToggleSlot(floor.number, time) },
+                                    onDoubleClick = {
+                                        if (picked) onAskDelete(floor.number, time)
+                                        else onToggleSlot(floor.number, time)
+                                    },
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(bottom = 8.dp),
@@ -835,7 +944,6 @@ private fun memoCursorIndex(
 private fun CeremonyInfoCard(
     ceremony: Ceremony,
     onSave: (memo: String, photos: List<String>) -> Unit,
-    onReset: () -> Unit,
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -985,22 +1093,7 @@ private fun CeremonyInfoCard(
                 }
             },
         ) {
-        CardHeader(title = "예식정보", ceremony = ceremony) {
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onReset)
-                    .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Refresh,
-                    contentDescription = "초기화",
-                    tint = Muted,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
+        CardHeader(title = "예식정보", ceremony = ceremony)
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().onGloballyPositioned { memoCoords = it }) {
             if (editing) {
@@ -1073,7 +1166,7 @@ private fun PhotoStrip(
         photos.forEachIndexed { index, path ->
             Box(Modifier.size(width = 86.dp, height = 112.dp)) {
                 AsyncImage(
-                    model = File(path),
+                    model = PhotoFiles.imageModel(path),
                     contentDescription = "예식 사진",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -1122,7 +1215,7 @@ private fun PhotoViewer(photos: List<String>, start: Int, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 AsyncImage(
-                    model = File(photos[page]),
+                    model = PhotoFiles.imageModel(photos[page]),
                     contentDescription = "예식 사진",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -1306,12 +1399,14 @@ private fun HomePreview() {
     WeddingCheckTheme {
         HomeScreen(
             state = DaySchedule.sample(),
+            refreshing = false,
+            onRefresh = {},
             onToggleSlot = { _, _ -> },
             onOpenOptions = { _, _ -> },
             onFocus = {},
             onTogglePicker = {},
             onSaveInfo = { _, _, _ -> },
-            onReset = {},
+            onResetAll = {},
         )
     }
 }
