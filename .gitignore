@@ -7,3 +7,18 @@ captures/
 .cxx/
 *.apk
 *.aab
+
+# Local tooling / temp
+.cursor/
+.kotlin/
+_tmp_*
+
+# Secrets (preventive)
+.env
+.env.*
+*.keystore
+*.jks
+
+# OS junk
+.DS_Store
+Thumbs.db
