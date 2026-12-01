@@ -484,18 +484,16 @@ private fun readNaverDate(): NaverSample? {
 private data class GearItem(val title: String, val note: String = "")
 
 private val gearItems = listOf(
-    GearItem("Z6 + 24-70", "캡, 배터리, 플레이트, 메모리, 포맷, 시간"),
-    GearItem("Z6 + 85", "캡, 배터리, 플레이트, 메모리, 포맷, 시간"),
-    GearItem("더블스트랩"),
+    GearItem("Z6 + 24-70 / Z6 + 85", "캡, 배터리, 플레이트, 메모리, 포맷, 시간"),
     GearItem("z14-30"),
+    GearItem("더블스트랩"),
     GearItem("V100 + 배터리"),
     GearItem("AD300 + 배터리 2개"),
-    GearItem("X2T + AA 2개"),
-    GearItem("EN-EL15c × 4, AA × 4"),
+    GearItem("X3 Pro"),
+    GearItem("EN-EL15c × 4"),
     GearItem("치약칫솔"),
     GearItem("여분 메모리, 렌즈 클리너, 풀, 비판톨"),
-    GearItem("바지, 양말, 신발", "전날 트렁크 체크"),
-    GearItem("시계, 차키, 폰", "나가기 직전 체크"),
+    GearItem("바지,양말,신발 / 시계,차키,폰", "나가기전 체크"),
 )
 
 @Composable
