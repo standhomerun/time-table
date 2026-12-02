@@ -96,11 +96,14 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -1268,6 +1271,18 @@ private fun TimelineCard(ceremony: Ceremony, day: List<Ceremony>, marked: Boolea
     }
 }
 
+private fun timelineLabel(label: String) = buildAnnotatedString {
+    val suffix = " (촬영시작)"
+    if (label.endsWith(suffix)) {
+        append(label.removeSuffix(suffix))
+        withStyle(SpanStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)) {
+            append(suffix)
+        }
+    } else {
+        append(label)
+    }
+}
+
 @Composable
 private fun TimelineRow(
     label: String,
@@ -1292,7 +1307,7 @@ private fun TimelineRow(
         )
         Spacer(Modifier.width(10.dp))
         Text(
-            text = label,
+            text = timelineLabel(label),
             modifier = Modifier.weight(1f),
             color = Ink,
             fontSize = 14.sp,

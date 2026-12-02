@@ -46,9 +46,12 @@ class ScheduleRulesTest {
         assertEquals(listOf("wake", "leave", "ceremony", "hallClose"), firstOrange.map { it.id })
         assertEquals(-150, firstOrange.first { it.id == "wake" }.offsetMinutes(7))
         assertEquals(-90, firstOrange.first { it.id == "leave" }.offsetMinutes(7))
+        assertEquals("7층 예식시간 (촬영시작)", firstOrange.first { it.id == "ceremony" }.label(7))
         assertEquals(listOf("wake", "leave", "arrive", "styling", "ceremony", "hallClose"), firstPlain.map { it.id })
         assertEquals(-240, firstPlain.first { it.id == "wake" }.offsetMinutes(7))
         assertEquals(-180, firstPlain.first { it.id == "leave" }.offsetMinutes(7))
+        assertEquals("대기실 도착 (촬영시작)", firstPlain.first { it.id == "arrive" }.label(7))
+        assertEquals("7층 예식시간", firstPlain.first { it.id == "ceremony" }.label(7))
         assertEquals(listOf("ceremony", "hallClose"), laterOrange)
         assertEquals(listOf("arrive", "styling", "ceremony", "hallClose"), laterPlain)
     }
@@ -87,9 +90,10 @@ class ScheduleRulesTest {
         assertEquals(-240, lined.first { it.id == "wake" }.offsetMinutes(5))
         assertEquals(-180, lined.first { it.id == "leave" }.offsetMinutes(5))
         assertEquals(-90, lined.first { it.id == "preShoot" }.offsetMinutes(5))
-        assertEquals("5층 선원판 촬영", lined.first { it.id == "preShoot" }.label(5))
+        assertEquals("5층 선원판 촬영 (촬영시작)", lined.first { it.id == "preShoot" }.label(5))
+        assertEquals("5층 예식시간", lined.first { it.id == "ceremony" }.label(5))
         assertEquals(listOf("wake", "leave", "preShoot", "styling", "ceremony", "hallClose"), later.map { it.id })
-        assertEquals("7층 선원판 촬영", later.first { it.id == "preShoot" }.label(7))
+        assertEquals("7층 선원판 촬영 (촬영시작)", later.first { it.id == "preShoot" }.label(7))
     }
 
     @Test

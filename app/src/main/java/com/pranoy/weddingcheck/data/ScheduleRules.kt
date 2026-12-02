@@ -18,7 +18,7 @@ data class CheckpointTemplate(
 val checkpointTemplates = listOf(
     CheckpointTemplate("wake", { -240 }) { "기상" },
     CheckpointTemplate("leave", { -180 }) { "집에서 출발" },
-    CheckpointTemplate("arrive", { -90 }) { "대기실 도착" },
+    CheckpointTemplate("arrive", { -90 }) { "대기실 도착 (촬영시작)" },
     CheckpointTemplate("styling", { -45 }) { "연출마감" },
     CheckpointTemplate("ceremony", { 0 }) { floor -> "${floor}층 예식시간" },
     CheckpointTemplate("hallClose", { floor -> if (floor == 5) 65 else 60 }) { floor -> "${floor}층홀 마감" },
@@ -43,14 +43,17 @@ fun checkpointsFor(
         when {
             step.id == "wake" && marked && !line -> step.copy(offsetMinutes = { -150 })
             step.id == "leave" && marked && !line -> step.copy(offsetMinutes = { -90 })
+            step.id == "ceremony" && marked && !line ->
+                step.copy(label = { floor -> "${floor}층 예식시간 (촬영시작)" })
             else -> step
         }
     }
     if (!line) return steps
+    val shoot = preShoot.copy(label = { floor -> "${floor}층 선원판 촬영 (촬영시작)" })
     val at = steps.indexOfFirst { it.id == "leave" }.let { index ->
         if (index >= 0) index + 1 else steps.indexOfFirst { it.id == "ceremony" }.coerceAtLeast(0)
     }
-    return steps.toMutableList().apply { add(at, preShoot) }
+    return steps.toMutableList().apply { add(at, shoot) }
 }
 
 data class GapWarning(
