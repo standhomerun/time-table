@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -94,6 +96,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.SpanStyle
@@ -117,6 +122,9 @@ import com.pranoy.weddingcheck.data.VenueCatalog
 import com.pranoy.weddingcheck.data.checkpointsFor
 import com.pranoy.weddingcheck.data.formatClock
 import com.pranoy.weddingcheck.data.formatOffset
+import com.pranoy.weddingcheck.data.gapMinutesToNextShoot
+import com.pranoy.weddingcheck.data.gapTermText
+import com.pranoy.weddingcheck.data.nextCeremony
 import com.pranoy.weddingcheck.ui.theme.CardWhite
 import com.pranoy.weddingcheck.ui.theme.ChipBorder
 import com.pranoy.weddingcheck.ui.theme.Cream
@@ -299,7 +307,7 @@ fun HomeScreen(
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Text(
-                    text = "프라노이 본식체크",
+                    text = "금일 촬영일정",
                     modifier = Modifier
                         .align(Alignment.Center)
                         .clip(RoundedCornerShape(8.dp))
@@ -358,18 +366,7 @@ fun HomeScreen(
                 onFocus = onFocus,
                 onAskDelete = { floor, time -> deleteAsk = floor to time },
             )
-            if (focused == null) {
-                SoftCard {
-                    Text(
-                        text = "오늘 찍을 예식을 선택하면\n메모와 시간체크가 열립니다.",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        color = Muted,
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp,
-                    )
-                }
-            } else {
+            if (focused != null) {
                 CeremonyInfoCard(
                     ceremony = focused,
                     onSave = { memo, photos -> onSaveInfo(focused.key, memo, photos) },
@@ -593,17 +590,8 @@ private fun TodayScheduleCard(
             .fillMaxWidth()
             .clip(CardShape)
             .background(Pink)
-            .padding(horizontal = 14.dp, vertical = 16.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = "금일 촬영일정",
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            color = Ink,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(12.dp))
         if (selected.isEmpty()) {
             Text(
                 text = "아래에서 예식시간을 골라 주세요.",
@@ -638,23 +626,78 @@ private fun TodayCards(
     onOpenOptions: (Int, String) -> Unit,
     onAskDelete: (Int, String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        selected.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { ceremony ->
-                    TodayCard(
-                        ceremony = ceremony,
-                        focused = ceremony.key == focusedKey,
-                        marked = ceremony.key in markedKeys,
-                        line = ceremony.key in lineKeys,
-                        onClick = { onFocus(ceremony.key) },
-                        onLongClick = { onOpenOptions(ceremony.floor, ceremony.time) },
-                        onDoubleClick = { onAskDelete(ceremony.floor, ceremony.time) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                repeat(4 - row.size) {
-                    Spacer(Modifier.weight(1f))
+    val focused = selected.firstOrNull { it.key == focusedKey } ?: selected.firstOrNull()
+    val next = focused?.let { nextCeremony(it, selected) }
+    val gapMinutes = if (focused != null && next != null) {
+        gapMinutesToNextShoot(
+            current = focused,
+            next = next,
+            nextMarked = next.key in markedKeys,
+            nextLine = next.key in lineKeys,
+        )
+    } else {
+        null
+    }
+    val focusedIndex = focused?.let { item -> selected.indexOfFirst { it.key == item.key } } ?: -1
+    val nextIndex = if (focusedIndex >= 0 && next != null) focusedIndex + 1 else -1
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cardWidth = (maxWidth - 8.dp * 3) / 4
+        val showGap = gapMinutes != null && focusedIndex >= 0 && nextIndex in selected.indices
+        val multiRow = selected.size > 4
+        Column(
+            modifier = Modifier
+                .padding(top = 44.dp)
+                .padding(bottom = if (multiRow) 44.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            selected.chunked(4).forEachIndexed { rowIndex, row ->
+                Box(Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { ceremony ->
+                            TodayCard(
+                                ceremony = ceremony,
+                                focused = ceremony.key == focusedKey,
+                                marked = ceremony.key in markedKeys,
+                                line = ceremony.key in lineKeys,
+                                onClick = { onFocus(ceremony.key) },
+                                onLongClick = { onOpenOptions(ceremony.floor, ceremony.time) },
+                                onDoubleClick = { onAskDelete(ceremony.floor, ceremony.time) },
+                                modifier = Modifier.width(cardWidth),
+                            )
+                        }
+                        repeat(4 - row.size) {
+                            Spacer(Modifier.width(cardWidth))
+                        }
+                    }
+                    if (showGap && gapMinutes != null) {
+                        val fRow = focusedIndex / 4
+                        val nRow = nextIndex / 4
+                        val fCol = focusedIndex % 4
+                        val nCol = nextIndex % 4
+                        if (fRow == nRow && rowIndex == fRow) {
+                            val below = fRow > 0
+                            val start = cardWidth / 2 + (cardWidth + 8.dp) * fCol
+                            val end = cardWidth / 2 + (cardWidth + 8.dp) * nCol
+                            val tieWidth = (end - start).coerceAtLeast(48.dp)
+                            CeremonyGapTie(
+                                minutes = gapMinutes,
+                                below = below,
+                                modifier = Modifier
+                                    .align(if (below) Alignment.BottomStart else Alignment.TopStart)
+                                    .offset(x = start, y = if (below) 8.dp else (-44).dp)
+                                    .width(tieWidth),
+                            )
+                        } else if (fRow != nRow && rowIndex == fRow) {
+                            CeremonyGapTie(
+                                minutes = gapMinutes,
+                                below = true,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .offset(y = 8.dp)
+                                    .width(cardWidth * 1.4f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1247,7 +1290,12 @@ private fun PhotoViewer(photos: List<String>, start: Int, onClose: () -> Unit) {
 }
 
 @Composable
-private fun TimelineCard(ceremony: Ceremony, day: List<Ceremony>, marked: Boolean, line: Boolean) {
+private fun TimelineCard(
+    ceremony: Ceremony,
+    day: List<Ceremony>,
+    marked: Boolean,
+    line: Boolean,
+) {
     val start = LocalTime.parse(ceremony.time)
     val steps = checkpointsFor(ceremony, day, marked, line)
     SoftCard {
@@ -1269,6 +1317,59 @@ private fun TimelineCard(ceremony: Ceremony, day: List<Ceremony>, marked: Boolea
             }
         }
     }
+}
+
+@Composable
+private fun CeremonyGapTie(
+    minutes: Long,
+    modifier: Modifier = Modifier,
+    below: Boolean = false,
+) {
+    val accent = Warning
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = if (below) Arrangement.Top else Arrangement.Bottom,
+    ) {
+        if (!below) {
+            GapTieBadge(text = gapTermText(minutes), accent = accent, below = false)
+        }
+        Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+            val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+            val near = if (below) 4.dp.toPx() else size.height - 4.dp.toPx()
+            val far = if (below) size.height - 2.dp.toPx() else 2.dp.toPx()
+            val left = 4.dp.toPx()
+            val right = size.width - 4.dp.toPx()
+            val path = Path().apply {
+                moveTo(left, near)
+                quadraticBezierTo(size.width / 2f, far, right, near)
+            }
+            drawPath(path = path, color = accent.copy(alpha = 0.9f), style = stroke)
+            drawCircle(color = accent, radius = 2.4.dp.toPx(), center = Offset(left, near))
+            drawCircle(color = accent, radius = 2.4.dp.toPx(), center = Offset(right, near))
+        }
+        if (below) {
+            GapTieBadge(text = gapTermText(minutes), accent = accent, below = true)
+        }
+    }
+}
+
+@Composable
+private fun GapTieBadge(text: String, accent: Color, below: Boolean) {
+    Text(
+        text = text,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(CardWhite.copy(alpha = 0.94f))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+            .offset(y = if (below) (-2).dp else 2.dp),
+        color = accent,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+    )
 }
 
 private fun timelineLabel(label: String) = buildAnnotatedString {

@@ -89,6 +89,7 @@
       padding: 16px;
     }
     .pink { background: var(--pink); }
+    .pink.today-pink { padding: 10px 14px; }
     .card {
       background: var(--card);
       border: 1px solid var(--edge);
@@ -104,6 +105,13 @@
       margin: 0 0 12px;
       font-size: 14px;
       font-weight: 600;
+    }
+    .today-wrap {
+      position: relative;
+      padding-top: 44px;
+    }
+    .today-wrap.multi-row {
+      padding-bottom: 44px;
     }
     .today {
       display: grid;
@@ -323,6 +331,53 @@
     .row span.off { color: var(--muted); font-size: 12px; }
     .row b { font-size: 16px; }
     .row.anchor b { color: var(--red); }
+    .gap-tie {
+      --gap-accent: #a56b68;
+      position: absolute;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0;
+      color: var(--gap-accent);
+      text-align: center;
+      pointer-events: none;
+      z-index: 2;
+      box-sizing: border-box;
+    }
+    .gap-tie-badge {
+      position: relative;
+      z-index: 1;
+      margin-bottom: -2px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255, 252, 251, 0.94);
+      border: 1px solid rgba(165, 107, 104, 0.28);
+      box-shadow: 0 1px 3px rgba(44, 38, 34, 0.08);
+      color: var(--gap-accent);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .gap-tie svg {
+      display: block;
+      width: 100%;
+      height: 18px;
+      overflow: visible;
+    }
+    .gap-tie.below {
+      flex-direction: column-reverse;
+    }
+    .gap-tie.below .gap-tie-badge {
+      margin-bottom: 0;
+      margin-top: -2px;
+    }
+    .gap-tie.below svg {
+      transform: scaleY(-1);
+    }
     .sheet-back, .dialog-back {
       position: fixed;
       inset: 0;
@@ -644,7 +699,7 @@
       app.innerHTML = `
         <main class="screen${state.editingKey ? " editing-pad" : ""}">
           <div class="topbar">
-            <button class="app-title" data-action="gear">프라노이 본식체크</button>
+            <button class="app-title" data-action="gear">금일 촬영일정</button>
             <button type="button" class="settings-btn" data-action="open-settings" aria-label="설정">
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
             </button>
@@ -652,7 +707,7 @@
           <div class="stack">
             ${todayCard()}
             ${picker()}
-            ${current ? infoCard(current) + timeline(current) : `<section class="card"><p class="hint">오늘 찍을 예식을 선택하면<br>메모와 시간체크가 열립니다.</p></section>`}
+            ${current ? infoCard(current) + timeline(current) : ""}
           </div>
         </main>
         ${optionsDialog()}
@@ -663,6 +718,7 @@
         ${photoViewer()}
       `;
       syncGearClock();
+      placeGapTie();
     }
 
     const GEAR = [
@@ -798,19 +854,25 @@
       const list = state.selected;
       let body = `<p class="empty">아래에서 예식시간을 골라 주세요.</p>`;
       if (list.length) {
-        body = `<div class="today">${list.map((item) => {
-          const focused = keyOf(item) === state.focusedKey;
+        const focusedItem = list.find((item) => keyOf(item) === state.focusedKey) || list[0];
+        const next = nextSelected(focusedItem);
+        const gap = next ? gapTieHtml(focusedItem) : "";
+        const cards = list.map((item, index) => {
+          const key = keyOf(item);
+          const focused = key === keyOf(focusedItem);
+          const isNext = next && key === keyOf(next);
           return `
-          <div class="pick-wrap">
-            <button class="slot ${(state.marked || []).includes(keyOf(item)) ? "mark" : ""}" data-action="focus" data-key="${keyOf(item)}" data-floor="${item.floor}" data-time="${item.time}">
+          <div class="pick-wrap"${focused ? ` data-gap-from="1" data-gap-index="${index}"` : ""}${isNext ? ' data-gap-to="1"' : ""}>
+            <button class="slot ${(state.marked || []).includes(key) ? "mark" : ""}" data-action="focus" data-key="${key}" data-floor="${item.floor}" data-time="${item.time}">
               <small>${item.floor}층</small><b>${item.time}</b>
               ${focused ? `<i class="select-bar" aria-hidden="true"></i>` : ""}
             </button>
-            ${(state.lines || []).includes(keyOf(item)) ? `<i class="line-badge">선</i>` : ""}
+            ${(state.lines || []).includes(key) ? `<i class="line-badge">선</i>` : ""}
           </div>`;
-        }).join("")}</div>`;
+        }).join("");
+        body = `<div class="today-wrap${list.length > 4 ? " multi-row" : ""}">${gap}<div class="today">${cards}</div></div>`;
       }
-      return `<section class="pink"><p class="label center">금일 촬영일정</p>${body}</section>`;
+      return `<section class="pink today-pink">${body}</section>`;
     }
 
     function picker() {
@@ -914,6 +976,77 @@
           <div class="card-head"><h2>시간체크</h2><span class="badge">${item.floor}층 ${item.time}</span></div>
           <div style="margin-top:6px">${rows}</div>
         </section>`;
+    }
+
+    function shootStartOffset(marked, line) {
+      return marked && !line ? 0 : -90;
+    }
+
+    function hallCloseOffset(floor) {
+      return floor === 5 ? 65 : 60;
+    }
+
+    function nextSelected(item) {
+      const sorted = state.selected.slice().sort((a, b) => a.time.localeCompare(b.time) || a.floor - b.floor);
+      const index = sorted.findIndex((row) => keyOf(row) === keyOf(item));
+      return index >= 0 && index < sorted.length - 1 ? sorted[index + 1] : null;
+    }
+
+    function gapTermText(minutes) {
+      const sign = minutes < 0 ? "-" : "";
+      const abs = Math.abs(minutes);
+      const hours = Math.floor(abs / 60);
+      const mins = abs % 60;
+      const body = hours > 0 && mins > 0
+        ? hours + "시간" + mins + "분"
+        : hours > 0
+          ? hours + "시간"
+          : mins + "분";
+      return sign + body + "텀";
+    }
+
+    function gapTieHtml(item) {
+      const next = nextSelected(item);
+      if (!next) return "";
+      const close = toMin(item.time) + hallCloseOffset(item.floor);
+      const nextMarked = (state.marked || []).includes(keyOf(next));
+      const nextLine = (state.lines || []).includes(keyOf(next));
+      const shoot = toMin(next.time) + shootStartOffset(nextMarked, nextLine);
+      const minutes = shoot - close;
+      const label = gapTermText(minutes);
+      return `
+        <div class="gap-tie" aria-label="${label}">
+          <span class="gap-tie-badge">${label}</span>
+          <svg viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M6 14 Q50 2 94 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+            <circle cx="6" cy="14" r="2.4" fill="currentColor"/>
+            <circle cx="94" cy="14" r="2.4" fill="currentColor"/>
+          </svg>
+        </div>`;
+    }
+
+    function placeGapTie() {
+      const wrap = document.querySelector(".today-wrap");
+      const tie = wrap && wrap.querySelector(".gap-tie");
+      const from = wrap && wrap.querySelector('[data-gap-from="1"]');
+      const to = wrap && wrap.querySelector('[data-gap-to="1"]');
+      if (!wrap || !tie || !from || !to) return;
+      const wr = wrap.getBoundingClientRect();
+      const a = from.getBoundingClientRect();
+      const b = to.getBoundingClientRect();
+      const x1 = a.left + a.width / 2 - wr.left;
+      const x2 = b.left + b.width / 2 - wr.left;
+      const left = Math.min(x1, x2);
+      const width = Math.max(Math.abs(x2 - x1), 48);
+      const gapIndex = Number(from.getAttribute("data-gap-index") || "0");
+      const below = Math.floor(gapIndex / 4) > 0;
+      tie.classList.toggle("below", below);
+      const top = below
+        ? Math.max(a.bottom, b.bottom) - wr.top + 8
+        : Math.min(a.top, b.top) - wr.top - tie.offsetHeight - 8;
+      tie.style.left = left + "px";
+      tie.style.width = width + "px";
+      tie.style.top = Math.max(top, 0) + "px";
     }
 
     function photoViewer() {

@@ -56,6 +56,45 @@ fun checkpointsFor(
     return steps.toMutableList().apply { add(at, shoot) }
 }
 
+/** 원판만이면 예식시간, 그 외(일반·선원판)는 -90분 지점이 촬영시작. */
+fun shootStartOffsetMinutes(marked: Boolean, line: Boolean): Int =
+    if (marked && !line) 0 else -90
+
+fun hallCloseOffsetMinutes(floor: Int): Int = if (floor == 5) 65 else 60
+
+fun nextCeremony(current: Ceremony, day: List<Ceremony>): Ceremony? {
+    val sorted = day.sortedWith(compareBy({ it.time }, { it.floor }))
+    val index = sorted.indexOfFirst { it.key == current.key }
+    return if (index in 0 until sorted.lastIndex) sorted[index + 1] else null
+}
+
+/** 현재 예식 홀 마감 ~ 다음 예식 촬영시작까지의 분. */
+fun gapMinutesToNextShoot(
+    current: Ceremony,
+    next: Ceremony,
+    nextMarked: Boolean,
+    nextLine: Boolean,
+): Long {
+    val close = LocalTime.parse(current.time)
+        .plusMinutes(hallCloseOffsetMinutes(current.floor).toLong())
+    val shoot = LocalTime.parse(next.time)
+        .plusMinutes(shootStartOffsetMinutes(nextMarked, nextLine).toLong())
+    return Duration.between(close, shoot).toMinutes()
+}
+
+fun gapTermText(minutes: Long): String {
+    val sign = if (minutes < 0) "-" else ""
+    val abs = kotlin.math.abs(minutes)
+    val hours = abs / 60
+    val mins = abs % 60
+    val body = when {
+        hours > 0L && mins > 0L -> "${hours}시간${mins}분"
+        hours > 0L -> "${hours}시간"
+        else -> "${mins}분"
+    }
+    return "$sign${body}텀"
+}
+
 data class GapWarning(
     val shortageMinutes: Long,
     val readyBy: LocalTime,

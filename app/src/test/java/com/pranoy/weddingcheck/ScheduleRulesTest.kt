@@ -4,6 +4,10 @@ import com.pranoy.weddingcheck.data.Ceremony
 import com.pranoy.weddingcheck.data.checkpointTemplates
 import com.pranoy.weddingcheck.data.checkpointsFor
 import com.pranoy.weddingcheck.data.firstGapWarning
+import com.pranoy.weddingcheck.data.gapMinutesToNextShoot
+import com.pranoy.weddingcheck.data.gapTermText
+import com.pranoy.weddingcheck.data.nextCeremony
+import com.pranoy.weddingcheck.data.shootStartOffsetMinutes
 import com.pranoy.weddingcheck.data.warningText
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
@@ -105,5 +109,22 @@ class ScheduleRulesTest {
             ),
         )
         assertNull(warning)
+    }
+
+    @Test
+    fun gapUsesHallCloseAndNextShootStart() {
+        val current = Ceremony(floor = 5, time = "10:30")
+        val next = Ceremony(floor = 5, time = "12:50")
+        val day = listOf(current, next)
+        assertEquals(next, nextCeremony(current, day))
+        assertEquals(0, shootStartOffsetMinutes(marked = true, line = false))
+        // 10:30 + 65 = 11:35 홀마감, 다음 원판만 촬영시작 12:50 → 75분
+        assertEquals(75L, gapMinutesToNextShoot(current, next, nextMarked = true, nextLine = false))
+        // 다음 일반/선원판 촬영시작 11:20 → -15분
+        assertEquals(-15L, gapMinutesToNextShoot(current, next, nextMarked = false, nextLine = false))
+        assertEquals(-15L, gapMinutesToNextShoot(current, next, nextMarked = true, nextLine = true))
+        assertEquals("1시간15분텀", gapTermText(75))
+        assertEquals("2시간50분텀", gapTermText(170))
+        assertEquals("45분텀", gapTermText(45))
     }
 }
